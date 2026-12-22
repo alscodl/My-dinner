@@ -1,6 +1,6 @@
 # 🍽️ My-dinner
 
-Cloudflare Workers AI와 GitHub Actions로 매일 저녁 메뉴를 추천하고, 메뉴 이미지를 생성해 GitHub Issue에 게시하는 프로젝트입니다.
+Cloudflare Workers AI와 최신 GitHub Actions로 매일 저녁 메뉴를 추천하고, 메뉴 이미지를 생성해 GitHub Issue에 게시하는 프로젝트입니다.
 
 ## 동작 방식
 
