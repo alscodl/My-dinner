@@ -168,8 +168,16 @@ const textResult = await cloudflareRun(TEXT_MODEL, {
       content: `오늘은 ${date}입니다. 오늘 저녁에 어울리는 메뉴 한 가지를 추천해 주세요. 계절감과 한국에서 구하기 쉬운 재료를 고려하세요.`,
     },
   ],
-  max_tokens: 900,
+  max_tokens: 1200,
   temperature: 0.85,
+  // GLM-4.7은 기본 추론 모드에서 reasoning에 토큰을 모두 사용할 수 있어
+  // 메뉴 JSON을 반환하도록 thinking을 끄고 JSON 응답 형식을 지정한다.
+  chat_template_kwargs: {
+    enable_thinking: false,
+  },
+  response_format: {
+    type: "json_object",
+  },
 });
 
 function getTextContent(value) {
