@@ -19,6 +19,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Check required secrets
+        env:
+          CF_ACCOUNT_KEY: ${{ secrets.CF_ACCOUNT_KEY }}
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+        run: |
+          missing=()
+          if [ -z "$CF_ACCOUNT_KEY" ]; then missing+=("CF_ACCOUNT_KEY"); fi
+          if [ -z "$CF_API_KEY" ]; then missing+=("CF_API_KEY"); fi
+
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error title=Cloudflare Secrets 누락::GitHub 저장소 Settings > Secrets and variables > Actions 에서 다음 Repository secrets를 등록하세요: ${missing[*]}"
+            echo "CF_ACCOUNT_KEY에는 Cloudflare Account ID를, CF_API_KEY에는 Workers AI 실행 권한이 있는 API Token을 등록해야 합니다."
+            exit 1
+          fi
+          echo "Cloudflare secrets 확인 완료."
+
       - name: Checkout repository
         uses: actions/checkout@v7
 
