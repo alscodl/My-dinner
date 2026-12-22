@@ -85,9 +85,9 @@ async function githubRequest(path, options = {}) {
 
 function extractJson(text) {
   const cleaned = String(text ?? "")
-    .replace(/<think>[\\s\\S]*?<\\/think>/gi, "")
-    .replace(/^\\s*```(?:json)?\\s*/i, "")
-    .replace(/\\s*```\\s*$/, "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/^\s*```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/, "")
     .trim();
 
   // 응답 전체가 JSON인 경우를 먼저 처리합니다.
