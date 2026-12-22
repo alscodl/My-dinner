@@ -1,0 +1,217 @@
+const API_BASE = "https://api.cloudflare.com/client/v4";
+const TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
+
+const required = ["CF_ACCOUNT_KEY", "CF_API_KEY", "GITHUB_TOKEN", "GITHUB_REPOSITORY"];
+for (const key of required) {
+  if (!process.env[key]) throw new Error(`필수 환경 변수가 없습니다: ${key}`);
+}
+
+const accountId = process.env.CF_ACCOUNT_KEY;
+const apiToken = process.env.CF_API_KEY;
+const githubToken = process.env.GITHUB_TOKEN;
+const repository = process.env.GITHUB_REPOSITORY;
+const branch = process.env.GITHUB_REF_NAME || "main";
+const [owner, repo] = repository.split("/");
+if (!owner || !repo) throw new Error("GITHUB_REPOSITORY 형식이 올바르지 않습니다.");
+
+const date = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+}).format(new Date());
+
+async function cloudflareRun(model, input) {
+  const response = await fetch(
+    `${API_BASE}/accounts/${accountId}/ai/run/${encodeURIComponent(model)}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(input),
+    },
+  );
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || payload.success === false) {
+    throw new Error(
+      `Cloudflare AI 요청 실패 (${response.status}): ${JSON.stringify(payload.errors ?? payload)}`,
+    );
+  }
+  return payload.result;
+}
+
+async function githubRequest(path, options = {}) {
+  const response = await fetch(`https://api.github.com${path}`, {
+    ...options,
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${githubToken}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(`GitHub API 요청 실패 (${response.status}): ${JSON.stringify(body)}`);
+  }
+  return body;
+}
+
+function extractJson(text) {
+  const cleaned = String(text ?? "")
+    .replace(/^\s*```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/, "")
+    .trim();
+
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (!match) throw new Error("AI 응답에서 JSON을 찾을 수 없습니다.");
+    return JSON.parse(match[0]);
+  }
+}
+
+function requiredText(value, field) {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new Error(`AI 응답에 필수 항목이 없습니다: ${field}`);
+  }
+  return value.trim();
+}
+
+console.log(`[1/4] ${date} 메뉴 추천 생성 시작`);
+const textResult = await cloudflareRun(TEXT_MODEL, {
+  messages: [
+    {
+      role: "system",
+      content: [
+        "당신은 한국 가정식과 다양한 세계 요리에 익숙한 저녁 메뉴 큐레이터입니다.",
+        "매일 먹기 좋은 현실적이고 맛있는 저녁 메뉴 한 가지를 추천하세요.",
+        "한국어로 답하고, 과장하거나 존재하지 않는 정보를 만들지 마세요.",
+        "반드시 JSON 객체만 출력하세요. 마크다운 코드 블록은 사용하지 마세요.",
+        '스키마: {"menu":"메뉴명","subtitle":"짧은 소개","reason":"추천 이유 2~3문장","ingredients":["재료와 분량"],"recipe":["간단한 조리 단계"],"image_prompt":"영어 이미지 생성 프롬프트"}',
+        "재료는 1~2인분 기준으로 구체적인 분량을 포함하세요.",
+        "조리법은 초보자도 따라 할 수 있도록 4~6단계로 작성하세요.",
+        "image_prompt는 음식 자체를 묘사하는 영어 프롬프트로 작성하고, 식욕을 돋우는 자연스러운 음식 사진, 깔끔한 플레이팅, 텍스트나 워터마크 없음 조건을 포함하세요.",
+      ].join("\n"),
+    },
+    {
+      role: "user",
+      content: `오늘은 ${date}입니다. 오늘 저녁에 어울리는 메뉴 한 가지를 추천해 주세요. 계절감과 한국에서 구하기 쉬운 재료를 고려하세요.`,
+    },
+  ],
+  max_tokens: 900,
+  temperature: 0.85,
+});
+
+const rawText = textResult?.response ?? textResult?.output_text ?? "";
+const dinner = extractJson(rawText);
+const menu = requiredText(dinner.menu, "menu");
+const subtitle = requiredText(dinner.subtitle, "subtitle");
+const reason = requiredText(dinner.reason, "reason");
+const ingredients = Array.isArray(dinner.ingredients) ? dinner.ingredients : [];
+const recipe = Array.isArray(dinner.recipe) ? dinner.recipe : [];
+const imagePrompt = requiredText(dinner.image_prompt, "image_prompt");
+
+if (!ingredients.length || !recipe.length) {
+  throw new Error("재료 또는 조리법이 비어 있습니다.");
+}
+
+console.log(`추천 메뉴: ${menu}`);
+
+console.log("[2/4] 메뉴 이미지 생성 중");
+const imageResult = await cloudflareRun(IMAGE_MODEL, {
+  prompt: `${imagePrompt}. Editorial food photography, appetizing Korean dinner table, realistic textures, soft natural lighting, high detail, no text, no logo, no watermark.`,
+  steps: 4,
+});
+
+const imageBase64 = imageResult?.image;
+if (typeof imageBase64 !== "string" || !imageBase64.length) {
+  throw new Error("이미지 모델 응답에 image 데이터가 없습니다.");
+}
+const imageBuffer = Buffer.from(imageBase64, "base64");
+if (imageBuffer.length < 1000) throw new Error("생성된 이미지 데이터가 너무 작습니다.");
+
+console.log("[3/4] 이미지 파일을 저장소에 업로드 중");
+const imagePath = `daily-images/${date}.jpg`;
+const contentPath = `/repos/${owner}/${repo}/contents/${imagePath.split("/").map(encodeURIComponent).join("/")}`;
+
+let existingSha;
+try {
+  const existing = await githubRequest(`${contentPath}?ref=${encodeURIComponent(branch)}`);
+  existingSha = existing.sha;
+} catch (error) {
+  if (!String(error.message).includes("(404)")) throw error;
+}
+
+const uploadBody = {
+  message: `chore: add dinner image for ${date}`,
+  content: imageBuffer.toString("base64"),
+  branch,
+};
+if (existingSha) uploadBody.sha = existingSha;
+
+await githubRequest(contentPath, {
+  method: "PUT",
+  body: JSON.stringify(uploadBody),
+});
+
+const imageUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(branch)}/${imagePath}`;
+
+const escapeMarkdown = (value) =>
+  String(value).replaceAll("|", "\\|");
+
+const body = [
+  `# 🍽️ 오늘의 저녁 메뉴: ${menu}`,
+  "",
+  `> ${subtitle}`,
+  "",
+  `![${menu}](${imageUrl})`,
+  "",
+  "## ✨ 오늘의 추천 이유",
+  reason,
+  "",
+  "## 🛒 준비 재료 (1~2인분)",
+  ...ingredients.map((item) => `- ${escapeMarkdown(item)}`),
+  "",
+  "## 👩‍🍳 간단 조리법",
+  ...recipe.map((step, index) => `${index + 1}. ${step}`),
+  "",
+  "---",
+  `<sub>Generated by Cloudflare Workers AI · ${date} (KST)</sub>`,
+].join("\n");
+
+console.log("[4/4] GitHub Issue 생성 또는 업데이트 중");
+const title = `🍽️ 오늘의 메뉴 추천 | ${date}`;
+const issues = await githubRequest(
+  `/repos/${owner}/${repo}/issues?state=all&per_page=100`,
+);
+const existingIssue = issues.find(
+  (issue) => !issue.pull_request && issue.title === title,
+);
+
+let issue;
+if (existingIssue) {
+  issue = await githubRequest(
+    `/repos/${owner}/${repo}/issues/${existingIssue.number}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ body, state: "open" }),
+    },
+  );
+  console.log(`기존 Issue #${issue.number} 업데이트 완료`);
+} else {
+  issue = await githubRequest(`/repos/${owner}/${repo}/issues`, {
+    method: "POST",
+    body: JSON.stringify({ title, body }),
+  });
+  console.log(`새 Issue #${issue.number} 생성 완료`);
+}
+
+console.log(`완료: ${issue.html_url}`);
