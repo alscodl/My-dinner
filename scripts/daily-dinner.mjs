@@ -183,7 +183,7 @@ const textResult = await cloudflareRun(TEXT_MODEL, {
 function getTextContent(value) {
   if (typeof value === "string") return value.trim();
   if (Array.isArray(value)) {
-    return value.map((part) => getTextContent(part)).filter(Boolean).join("\\n").trim();
+    return value.map((part) => getTextContent(part)).filter(Boolean).join("\n").trim();
   }
   if (value && typeof value === "object") {
     for (const key of ["text", "content", "output_text", "response"]) {
