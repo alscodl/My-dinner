@@ -172,7 +172,45 @@ const textResult = await cloudflareRun(TEXT_MODEL, {
   temperature: 0.85,
 });
 
-const rawText = textResult?.response ?? textResult?.choices?.[0]?.message?.content ?? textResult?.output_text ?? "";
+function getTextContent(value) {
+  if (typeof value === "string") return value.trim();
+  if (Array.isArray(value)) {
+    return value.map((part) => getTextContent(part)).filter(Boolean).join("\\n").trim();
+  }
+  if (value && typeof value === "object") {
+    for (const key of ["text", "content", "output_text", "response"]) {
+      const text = getTextContent(value[key]);
+      if (text) return text;
+    }
+  }
+  return "";
+}
+
+function extractModelText(result) {
+  const candidates = [
+    result?.response,
+    result?.choices?.[0]?.message?.content,
+    result?.choices?.[0]?.text,
+    result?.output_text,
+    result?.result?.response,
+    result?.result?.choices?.[0]?.message?.content,
+    result?.message?.content,
+  ];
+
+  for (const candidate of candidates) {
+    const text = getTextContent(candidate);
+    if (text) return text;
+  }
+
+  const keys = result && typeof result === "object"
+    ? Object.keys(result).join(", ") || "(객체 키 없음)"
+    : typeof result;
+  throw new Error(
+    `Cloudflare AI 응답에 생성된 텍스트가 없습니다. 응답 최상위 키: ${keys}. 모델 응답 구조를 확인해야 합니다.`,
+  );
+}
+
+const rawText = extractModelText(textResult);
 const dinner = extractJson(rawText);
 const menu = requiredText(dinner.menu, "menu");
 const subtitle = requiredText(dinner.subtitle, "subtitle");
