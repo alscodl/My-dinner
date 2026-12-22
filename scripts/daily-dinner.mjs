@@ -24,7 +24,7 @@ const date = new Intl.DateTimeFormat("en-CA", {
 
 async function cloudflareRun(model, input) {
   const response = await fetch(
-    `${API_BASE}/accounts/${accountId}/ai/run/${encodeURIComponent(model)}`,
+    `${API_BASE}/accounts/${accountId}/ai/run/${model}`,
     {
       method: "POST",
       headers: {
