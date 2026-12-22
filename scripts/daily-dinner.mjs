@@ -1,5 +1,5 @@
 const API_BASE = "https://api.cloudflare.com/client/v4";
-const TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const TEXT_MODEL = "@cf/zai-org/glm-4.7-flash";
 const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 
 const required = ["CF_ACCOUNT_KEY", "CF_API_KEY", "GITHUB_TOKEN", "GITHUB_REPOSITORY"];
@@ -110,7 +110,7 @@ const textResult = await cloudflareRun(TEXT_MODEL, {
   temperature: 0.85,
 });
 
-const rawText = textResult?.response ?? textResult?.output_text ?? "";
+const rawText = textResult?.response ?? textResult?.choices?.[0]?.message?.content ?? textResult?.output_text ?? "";
 const dinner = extractJson(rawText);
 const menu = requiredText(dinner.menu, "menu");
 const subtitle = requiredText(dinner.subtitle, "subtitle");
