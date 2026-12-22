@@ -85,17 +85,59 @@ async function githubRequest(path, options = {}) {
 
 function extractJson(text) {
   const cleaned = String(text ?? "")
-    .replace(/^\s*```(?:json)?\s*/i, "")
-    .replace(/\s*```\s*$/, "")
+    .replace(/<think>[\\s\\S]*?<\\/think>/gi, "")
+    .replace(/^\\s*```(?:json)?\\s*/i, "")
+    .replace(/\\s*```\\s*$/, "")
     .trim();
 
+  // 응답 전체가 JSON인 경우를 먼저 처리합니다.
   try {
     return JSON.parse(cleaned);
   } catch {
-    const match = cleaned.match(/\{[\s\S]*\}/);
-    if (!match) throw new Error("AI 응답에서 JSON을 찾을 수 없습니다.");
-    return JSON.parse(match[0]);
+    // 모델이 설명 문장이나 코드 블록을 함께 반환해도 JSON 객체를 찾아냅니다.
+    const firstBrace = cleaned.indexOf("{");
+    if (firstBrace !== -1) {
+      let depth = 0;
+      let inString = false;
+      let escaped = false;
+
+      for (let i = firstBrace; i < cleaned.length; i += 1) {
+        const char = cleaned[i];
+
+        if (inString) {
+          if (escaped) {
+            escaped = false;
+          } else if (char === "\\\\") {
+            escaped = true;
+          } else if (char === '"') {
+            inString = false;
+          }
+          continue;
+        }
+
+        if (char === '"') {
+          inString = true;
+        } else if (char === "{") {
+          depth += 1;
+        } else if (char === "}") {
+          depth -= 1;
+          if (depth === 0) {
+            const candidate = cleaned.slice(firstBrace, i + 1);
+            try {
+              return JSON.parse(candidate);
+            } catch {
+              break;
+            }
+          }
+        }
+      }
+    }
   }
+
+  const preview = cleaned.slice(0, 1200) || "(빈 응답)";
+  throw new Error(
+    `AI 응답에서 유효한 JSON을 찾지 못했습니다. 응답 미리보기: ${preview}`,
+  );
 }
 
 function requiredText(value, field) {
