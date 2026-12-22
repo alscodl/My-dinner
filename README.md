@@ -5,7 +5,7 @@ Cloudflare Workers AI와 최신 GitHub Actions로 매일 저녁 메뉴를 추천
 ## 동작 방식
 
 1. GitHub Actions가 매일 오전 9시(KST)에 실행됩니다.
-2. Cloudflare Workers AI의 **Llama 3.1 8B Instruct**가 메뉴, 추천 이유, 재료, 조리법을 생성합니다.
+2. Cloudflare Workers AI의 **GLM-4.7-Flash**가 메뉴, 추천 이유, 재료, 조리법을 생성합니다.
 3. **FLUX.1 schnell**이 추천 메뉴의 음식 이미지를 생성합니다.
 4. 이미지는 `daily-images/YYYY-MM-DD.jpg` 경로에 저장됩니다.
 5. 해당 날짜의 GitHub Issue를 생성합니다. 같은 날짜에 다시 실행하면 기존 Issue를 업데이트합니다.
@@ -44,7 +44,7 @@ GitHub가 제공하는 `GITHUB_TOKEN`은 별도로 발급하거나 등록할 필
 
 | 용도 | 모델 |
 | --- | --- |
-| 메뉴 및 레시피 생성 | `@cf/meta/llama-3.1-8b-instruct` |
+| 메뉴 및 레시피 생성 | `@cf/zai-org/glm-4.7-flash` |
 | 음식 이미지 생성 | `@cf/black-forest-labs/flux-1-schnell` |
 
 모델 ID는 Cloudflare Workers AI 모델 카탈로그를 기준으로 지정했습니다. 모델 제공 상태와 계정별 사용량은 Cloudflare 대시보드에서 확인하세요.
