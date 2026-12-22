@@ -1,0 +1,37 @@
+name: Daily Dinner Recommendation
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 매일 오전 9시 (한국 시간, UTC 00:00)
+    - cron: "0 0 * * *"
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: daily-dinner
+  cancel-in-progress: false
+
+jobs:
+  recommend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+
+      - name: Generate today's dinner and image
+        env:
+          CF_ACCOUNT_KEY: ${{ secrets.CF_ACCOUNT_KEY }}
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: node scripts/daily-dinner.mjs
